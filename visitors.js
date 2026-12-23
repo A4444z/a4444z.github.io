@@ -89,34 +89,41 @@
     return report('已遵循浏览器的隐私偏好，未发送统计','Skipped in accordance with your browser privacy preferences');
   try {if(localStorage.getItem('skipgc')==='t') return report('此浏览器已退出统计','This browser has opted out')} catch {}
 
-  // GoatCounter's browser /count interface. Never report page queries, anchor
-  // fragments, email addresses, or the paths of referring websites.
-  const endpoint = 'https://a4444z.goatcounter.com/count';
+  // Use the official client with automatic counting disabled. Keep queries,
+  // screen size and referring page paths out of both views and events.
+  const gc = window.goatcounter;
+  if(typeof gc?.count!=='function')
+    return report('未加载统计脚本','Analytics client unavailable');
+  const getData = gc.get_data;
+  gc.get_data = vars => {
+    const data = getData(vars);
+    delete data.q;
+    delete data.s;
+    return data;
+  };
+  let referrer = '';
+  try {
+    const origin = new URL(document.referrer).origin;
+    if(/^https?:\/\//.test(origin) && origin!==location.origin) referrer = origin+'/';
+  } catch {}
   function record(path,title,event=false) {
-    const q = new URLSearchParams({p:path,t:title,rnd:Math.random().toString(36).slice(2,10)});
-    if(event) {
-      q.set('e','true');
-      q.set('ns','true');
-    } else {
-      try {
-        const origin = new URL(document.referrer).origin;
-        if(/^https?:\/\//.test(origin) && origin!==location.origin) q.set('r',origin+'/');
-      } catch {}
-    }
-    // Navigation, downloads and external links never wait for analytics.
-    const failed = () => report('请求未送达，请检查网络或内容拦截设置','Request failed. Check your network or content blocker.');
     try {
-      report('正在向 GoatCounter 发送请求','Sending request to GoatCounter');
-      fetch(endpoint+'?'+q, {method:'GET',credentials:'omit',referrerPolicy:'strict-origin',
-        mode:'cors',keepalive:true}).then(response=>{
-        if(response.status===200) report('GoatCounter 已响应 · '+path,'GoatCounter responded · '+path);
-        else report('服务返回 HTTP '+response.status,'Service returned HTTP '+response.status);
-      }).catch(failed);
-    } catch {failed()}
+      if(gc.filter()) return report('已跳过本次访问','Visit excluded');
+      gc.count({path,title,event,no_session:event,referrer:()=>event?'':referrer});
+      report('已交给浏览器发送 · '+path,'Submitted to browser · '+path);
+    } catch {
+      report('统计脚本未能发送请求','Analytics client failed to send');
+    }
   }
-  const opened = () => record('/','Tianyi Zhang · Academic homepage');
-  if(document.prerendering) document.addEventListener('prerenderingchange',opened,{once:true});
-  else opened();
+  const opened = () => {
+    if(document.prerendering || document.visibilityState==='hidden') return;
+    document.removeEventListener('visibilitychange',opened);
+    document.removeEventListener('prerenderingchange',opened);
+    record('/','Tianyi Zhang · Academic homepage');
+  };
+  document.addEventListener('visibilitychange',opened);
+  document.addEventListener('prerenderingchange',opened);
+  opened();
 
   const paperLinks = new Map(works.filter(p=>source(p)).map(p=>[source(p),p]));
   // A delegated handler covers both languages, the full list and figure dialogs.
