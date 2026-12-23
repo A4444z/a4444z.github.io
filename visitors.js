@@ -1,9 +1,9 @@
-// The build inserts only country/region codes from the private dashboard.
-// null means no verified site. An empty list means connected, with no visits yet.
+// Page and link counts go directly to the registered site. Only the
+// public map needs a build-time list of countries and regions.
 (() => {
   'use strict';
-  const regions = null;
-  const codes = [...new Set(regions || [])].filter(code => Object.hasOwn(regionPoints, code));
+  const regions = [];
+  const codes = [...new Set(regions)].filter(code => Object.hasOwn(regionPoints, code));
   const atlas = one('.atlas'), label = one('#map-label'), dots = new Map();
   const details = one('#region-details');
   const position = code => {
@@ -66,9 +66,9 @@
     });
     document.addEventListener('keydown',e=>{if(e.key==='Escape') highlight(null)});
   }
-  if(!Array.isArray(regions)) return;
+  if(location.origin !== 'https://a4444z.github.io') return;
   one('.analytics-info').hidden = false;
-  if(location.origin !== 'https://a4444z.github.io' || window.top !== window ||
+  if(window.top !== window ||
      navigator.webdriver || navigator.globalPrivacyControl || navigator.doNotTrack==='1' ||
      new URLSearchParams(location.search).get('preview')==='1') return;
   try {if(localStorage.getItem('skipgc')==='t') return} catch {}

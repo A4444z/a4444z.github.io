@@ -11,7 +11,7 @@ import time
 ROOT = Path(__file__).resolve().parents[1]
 API = 'https://a4444z.goatcounter.com/api/v0/stats/locations'
 LIVE = 'https://a4444z.github.io/visitors.js'
-PLACEHOLDER = 'const regions = null;'
+PLACEHOLDER = 'const regions = [];'
 
 
 class NoRedirect(HTTPRedirectHandler):
