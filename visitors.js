@@ -67,11 +67,27 @@
     document.addEventListener('keydown',e=>{if(e.key==='Escape') highlight(null)});
   }
   if(location.origin !== 'https://a4444z.github.io') return;
-  one('.analytics-info').hidden = false;
-  if(window.top !== window ||
-     navigator.webdriver || navigator.globalPrivacyControl || navigator.doNotTrack==='1' ||
-     new URLSearchParams(location.search).get('preview')==='1') return;
-  try {if(localStorage.getItem('skipgc')==='t') return} catch {}
+  const privacy = one('.analytics-info');
+  privacy.hidden = false;
+  const query = new URLSearchParams(location.search);
+  function report(zh,en) {
+    if(query.get('analytics')!=='check') return;
+    let line = one('#analytics-check');
+    if(!line) {
+      line = document.createElement('p');
+      line.className = 'wrap';
+      line.id = 'analytics-check';
+      line.setAttribute('role','status');
+      line.style.cssText = 'padding-bottom:24px;color:var(--muted);font-size:.9rem';
+      privacy.parentElement.after(line);
+    }
+    line.textContent = i('统计检查 · '+zh,'Analytics check · '+en);
+  }
+  if(window.top !== window || navigator.webdriver || query.get('preview')==='1')
+    return report('已跳过预览或自动化访问','Preview or automated visit excluded');
+  if(navigator.globalPrivacyControl || navigator.doNotTrack==='1')
+    return report('已遵循浏览器的隐私偏好，未发送统计','Skipped in accordance with your browser privacy preferences');
+  try {if(localStorage.getItem('skipgc')==='t') return report('此浏览器已退出统计','This browser has opted out')} catch {}
 
   // GoatCounter's browser /count interface. Never report page queries, anchor
   // fragments, email addresses, or the paths of referring websites.
@@ -88,10 +104,15 @@
       } catch {}
     }
     // Navigation, downloads and external links never wait for analytics.
+    const failed = () => report('请求未送达，请检查网络或内容拦截设置','Request failed. Check your network or content blocker.');
     try {
+      report('正在向 GoatCounter 发送请求','Sending request to GoatCounter');
       fetch(endpoint+'?'+q, {method:'GET',credentials:'omit',referrerPolicy:'strict-origin',
-        cache:'no-store',mode:'no-cors',keepalive:true}).catch(()=>{});
-    } catch {}
+        mode:'cors',keepalive:true}).then(response=>{
+        if(response.status===200) report('GoatCounter 已响应 · '+path,'GoatCounter responded · '+path);
+        else report('服务返回 HTTP '+response.status,'Service returned HTTP '+response.status);
+      }).catch(failed);
+    } catch {failed()}
   }
   const opened = () => record('/','Tianyi Zhang · Academic homepage');
   if(document.prerendering) document.addEventListener('prerenderingchange',opened,{once:true});
