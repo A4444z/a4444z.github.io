@@ -1,6 +1,7 @@
 """Create a static Pages artifact. The only data exported is a set of region codes."""
 from pathlib import Path
 from urllib.request import build_opener, HTTPRedirectHandler, Request
+from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
 import json
 import os
@@ -20,10 +21,20 @@ class NoRedirect(HTTPRedirectHandler):
 
 
 def get(url, headers):
-    with build_opener(NoRedirect).open(Request(url, headers=headers), timeout=20) as response:
-        if response.status != 200:
-            raise RuntimeError('Unexpected HTTP status')
-        return response.read(512_000)
+    headers = {'User-Agent':'Tianyi-Zhang-Homepage/1.0 (+https://a4444z.github.io/)', **headers}
+    for attempt in range(3):
+        try:
+            with build_opener(NoRedirect).open(Request(url, headers=headers), timeout=20) as response:
+                if response.status != 200:
+                    raise RuntimeError('Unexpected HTTP status')
+                return response.read(512_000)
+        except HTTPError as exc:
+            if exc.code not in (408, 429, 500, 502, 503, 504) or attempt == 2:
+                raise
+        except (URLError,TimeoutError):
+            if attempt == 2:
+                raise
+        time.sleep(3*(attempt+1))
 
 
 def region_set(token, read=get):
@@ -35,7 +46,7 @@ def region_set(token, read=get):
     offset = 0
     for _ in range(20):
         query = urlencode({'start':'2026-12-21T00:00:00Z', 'limit':100, 'offset':offset})
-        headers = {'Authorization':'Bearer '+token, 'Content-Type':'application/json'}
+        headers = {'Authorization':'Bearer '+token, 'Content-Type':'application/json','Accept':'application/json'}
         data = json.loads(read(API+'?'+query, headers))
         if not isinstance(data,dict) or 'stats' not in data:
             raise ValueError('Unexpected location format')
@@ -66,8 +77,11 @@ def build():
     if token:
         try:
             codes = region_set(token)
-        except Exception:
-            raise SystemExit('Location sync failed. Check GoatCounter stats access and retry. The live site is unchanged.') from None
+        except Exception as exc:
+            # Do not print upstream bodies, request data, or exception messages.
+            reason = 'HTTP '+str(exc.code) if isinstance(exc,HTTPError) else type(exc).__name__
+            raise SystemExit('Location sync failed ('+reason+'). The live site is unchanged.') from None
+        print('Location sync succeeded. Mapped regions:',len(codes))
         script = script.replace(PLACEHOLDER, 'const regions = '+json.dumps(codes,separators=(',',':'))+';')
         if periodic:
             try:
